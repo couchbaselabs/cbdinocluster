@@ -179,6 +179,9 @@ func (m *Manager) WaitForPrivateEndpointServiceEnabled(ctx context.Context, orgI
 func (m *Manager) WaitForAnalyticsPrivateEndpointServiceEnabled(ctx context.Context, orgID, projectID, clusterID string) error {
 	return m.waitForPrivateEndpointServiceEnabled(ctx, func(ctx context.Context) (string, error) {
 		info, err := m.Client.GetAnalyticsPrivateEndpointService(ctx, orgID, projectID, clusterID)
+		if IsPrivateEndpointsNotEnabled(err) {
+			return PrivateEndpointServiceDisabled, nil
+		}
 		if err != nil {
 			return "", err
 		}

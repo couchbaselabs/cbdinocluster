@@ -554,3 +554,29 @@ func TestRingStaysUsableWhileItChanges(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestIsPrivateEndpointsNotEnabled(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   bool
+	}{
+		{"not enabled", http.StatusBadRequest, `{"code":400,"httpStatusCode":400,"message":"Private endpoints aren't enabled for this cluster. Please select another cluster."}`, true},
+		{"other bad request", http.StatusBadRequest, `{"code":400,"httpStatusCode":400,"message":"The request was malformed."}`, false},
+		{"not found", http.StatusNotFound, `{"code":404,"httpStatusCode":404,"message":"Private endpoints aren't enabled for this cluster."}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+
+			_, err := client.GetAnalyticsPrivateEndpointService(context.Background(), "org", "proj", "clus")
+			require.Error(t, err)
+			assert.Equal(t, tt.want, IsPrivateEndpointsNotEnabled(err))
+		})
+	}
+	assert.False(t, IsPrivateEndpointsNotEnabled(nil))
+}

@@ -168,6 +168,14 @@ func IsProjectNotFound(err error) bool {
 	return false
 }
 
+func IsPrivateEndpointsNotEnabled(err error) bool {
+	var apiErr *Error
+	if errors.As(err, &apiErr) {
+		return apiErr.HttpStatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "Private endpoints aren't enabled")
+	}
+	return false
+}
+
 func isRetryable(err error) bool {
 	var apiErr *Error
 	if !errors.As(err, &apiErr) {
