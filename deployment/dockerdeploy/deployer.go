@@ -937,26 +937,17 @@ func (d *Deployer) CollectLogs(ctx context.Context, clusterID string, destPath s
 		return nil, errors.Wrap(err, "failed to wait for log collection to complete")
 	}
 
-	nodeInfoFromIp := func(ipAddress string) *nodeInfo {
-		for _, nodeInfo := range clusterInfo.Nodes {
-			if nodeInfo.IPAddress == ipAddress {
-				return nodeInfo
-			}
-		}
-		return nil
-	}
-
 	var destPaths []string
 	for nodeId, filePath := range logPaths {
 		otpParts := strings.Split(nodeId, "@")
 		if len(otpParts) != 2 {
 			return nil, errors.New("unexpected node otp format")
 		}
-		ipAddress := otpParts[1]
+		otpHost := otpParts[1]
 
-		nodeInfo := nodeInfoFromIp(ipAddress)
+		nodeInfo := nodeInfoFromOtpHost(clusterInfo.Nodes, otpHost)
 		if nodeInfo == nil {
-			return nil, fmt.Errorf("failed to find node for ip %s", ipAddress)
+			return nil, fmt.Errorf("failed to find node for otp host %s", otpHost)
 		}
 		containerId := nodeInfo.ContainerID
 
@@ -969,7 +960,7 @@ func (d *Deployer) CollectLogs(ctx context.Context, clusterID string, destPath s
 		} else {
 			d.logger.Info("downloading log from node",
 				zap.String("node", nodeId),
-				zap.String("ipAddress", ipAddress),
+				zap.String("ipAddress", nodeInfo.IPAddress),
 				zap.String("container", containerId),
 				zap.String("srcPath", filePath),
 				zap.String("destPath", destFilePath))
@@ -1291,4 +1282,23 @@ func (d *Deployer) UpgradeCluster(ctx context.Context, clusterID string, Current
 
 func (d *Deployer) EnableDataApi(ctx context.Context, clusterID string) error {
 	return errors.New("docker deploy does not support enabling data api")
+}
+
+// nodeInfoFromOtpHost returns the node whose address is the host part of an otpNode name.
+// A single node cluster that never joined another node keeps the default otpNode name
+// ns_1@cb.local, so the only cluster node is used when no address matches.
+func nodeInfoFromOtpHost(nodes []*nodeInfo, host string) *nodeInfo {
+	var clusterNodes []*nodeInfo
+	for _, node := range nodes {
+		if node.IPAddress == host {
+			return node
+		}
+		if node.IsClusterNode() {
+			clusterNodes = append(clusterNodes, node)
+		}
+	}
+	if len(clusterNodes) == 1 {
+		return clusterNodes[0]
+	}
+	return nil
 }
