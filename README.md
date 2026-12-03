@@ -153,14 +153,14 @@ as expected, you can destroy it using `colima delete`. Once your colima instance
 has been destroyed, you can start it again using the same command from the
 _Dependencies_ steps above, followed by running `cbdinocluster init` again.
 Reinitializing dinocluster will maintain your existing configuration, but will
-apply the neccessary colima configurations that were lost during the recreation.
+apply the necessary colima configurations that were lost during the recreation.
 
 #### High Performance Virtualization
 
 Mac OS X 13+ supports a built in virtualization hypervisor which significantly
 improves performance compared to the typical QEMU emulation. This can be enabled
 using the options described below to your `colima start` command. If you've
-previously run `colima start`, it will be neccessary to follow the
+previously run `colima start`, it will be necessary to follow the
 _Resetting Colima_ steps above to change these options.
 
 ```
@@ -173,7 +173,7 @@ cbdinocluster has support for spinning up Couchbase Clusters within kubernetes
 using the Couchbase Autonomous Operator. During initialization, it is possible
 to configure the k8s cluster you wish to use. Additionally, Colima has built
 in support for Kubernetes using the `--kubernetes` flag. If you've previously
-run `colima start`, it will be neccessary to follow the _Resetting Colima_
+run `colima start`, it will be necessary to follow the _Resetting Colima_
 steps above to change this option.
 
 For instance, on an M1 Mac you might do:
