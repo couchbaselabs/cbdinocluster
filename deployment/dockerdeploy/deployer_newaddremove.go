@@ -379,7 +379,7 @@ func (d *Deployer) newCluster(ctx context.Context, def *clusterdef.Cluster) (*cl
 	}
 
 	if nginxContainerId != "" {
-		err = d.updatePassiveLoadBalancer(ctx, nginxContainerId, thisCluster.Nodes, useDinoCerts, def.Columnar)
+		err = d.updatePassiveLoadBalancer(ctx, nginxContainerId, thisCluster.Nodes, def.Columnar, useDinoCerts)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to update passive load balancer")
 		}
@@ -746,7 +746,7 @@ func (d *Deployer) addRemoveNodes(
 
 		for _, node := range clusterInfo.Nodes {
 			if node.IsActiveLoadBalancerNode() {
-				err = d.updateActiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.IsColumnar(), clusterInfo.UsingDinoCerts)
+				err = d.updateActiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.UsingDinoCerts, clusterInfo.IsColumnar())
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to update active load balancer")
 				}
@@ -813,7 +813,7 @@ func (d *Deployer) addRemoveNodes(
 
 			for _, node := range clusterInfo.Nodes {
 				if node.IsPassiveLoadBalancerNode() {
-					err := d.updatePassiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.UsingDinoCerts, clusterInfo.IsColumnar())
+					err := d.updatePassiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.IsColumnar(), clusterInfo.UsingDinoCerts)
 					if err != nil {
 						return nil, errors.Wrap(err, "failed to update passive load balancer")
 					}
