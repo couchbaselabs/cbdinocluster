@@ -466,12 +466,18 @@ func (d *Deployer) DestroyAllResources(ctx context.Context) error {
 }
 
 func (d *Deployer) getNodeManager(ctx context.Context, clusterInfo *clusterInfo) (*clustercontrol.NodeManager, []string, error) {
+	return d.getNodeManagerExcluding(ctx, clusterInfo, nil)
+}
+
+// getNodeManagerExcluding returns a node manager for the first responsive
+// cluster node whose ID is not in excludeNodeIDs.
+func (d *Deployer) getNodeManagerExcluding(ctx context.Context, clusterInfo *clusterInfo, excludeNodeIDs []string) (*clustercontrol.NodeManager, []string, error) {
 	if len(clusterInfo.Nodes) == 0 {
 		return nil, nil, errors.New("cannot get node manager for a cluster with no nodes")
 	}
 
 	for _, node := range clusterInfo.Nodes {
-		if !node.IsClusterNode() {
+		if !node.IsClusterNode() || slices.Contains(excludeNodeIDs, node.NodeID) {
 			continue
 		}
 		nodeCtrl := &clustercontrol.NodeManager{
@@ -1067,7 +1073,14 @@ func (d *Deployer) UnpauseNode(ctx context.Context, clusterID string, nodeIDs []
 }
 
 func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodeIDsToEject []string, wait bool) error {
-	controller, err := d.getController(ctx, clusterID)
+	clusterInfo, err := d.getCluster(ctx, clusterID)
+	if err != nil {
+		return errors.Wrap(err, "failed to get cluster info")
+	}
+
+	// Use a node that is staying in the cluster, since an ejected node leaves
+	// the cluster and can no longer report the rebalance's progress or result.
+	controller, _, err := d.getNodeManagerExcluding(ctx, clusterInfo, nodeIDsToEject)
 	if err != nil {
 		return errors.Wrap(err, "failed to get controller for cluster")
 	}

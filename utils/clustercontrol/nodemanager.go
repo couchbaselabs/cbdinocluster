@@ -492,17 +492,12 @@ func (m *NodeManager) RebalanceWithRetry(
 
 	m.Logger.Info("waiting for rebalance completion")
 	waitCtx, waitCancel := context.WithDeadline(ctx, lastAllowedRetryTime)
-	err = ctrlNodeMgr.WaitForNoRunningTasks(waitCtx)
+	err = ctrlNodeMgr.WaitForRebalanceCompletion(waitCtx)
 	waitCancel()
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return errors.New("timed out waiting for rebalance to complete")
 		}
-		return errors.Wrap(err, "failed to wait for tasks to complete")
-	}
-
-	err = ctrlNodeMgr.checkRebalanceFailed(ctx)
-	if err != nil {
 		return err
 	}
 
