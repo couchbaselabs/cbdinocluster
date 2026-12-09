@@ -21,8 +21,8 @@ func (d *Deployer) updatePassiveLoadBalancer(
 	ctx context.Context,
 	loadBalancerContainerId string,
 	nodes []*nodeInfo,
-	isColumnar bool,
 	enableSsl bool,
+	isColumnar bool,
 ) error {
 	targets := proxyTargetsFromNodeInfos(nodes)
 	return d.controller.UpdateNginxConfig(ctx, loadBalancerContainerId, targets, enableSsl, isColumnar)
