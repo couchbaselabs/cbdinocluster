@@ -746,7 +746,7 @@ func (d *Deployer) addRemoveNodes(
 
 		for _, node := range clusterInfo.Nodes {
 			if node.IsActiveLoadBalancerNode() {
-				err = d.updateActiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.IsColumnar(), clusterInfo.UsingDinoCerts)
+				err = d.updateActiveLoadBalancer(ctx, node.ContainerID, thisCluster.Nodes, clusterInfo.UsingDinoCerts, clusterInfo.IsColumnar())
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to update active load balancer")
 				}
@@ -766,7 +766,7 @@ func (d *Deployer) addRemoveNodes(
 
 		for _, node := range clusterInfo.Nodes {
 			if node.IsPassiveLoadBalancerNode() {
-				err = d.updatePassiveLoadBalancer(ctx, node.ContainerID, postRemovalNodes, clusterInfo.IsColumnar(), clusterInfo.UsingDinoCerts)
+				err = d.updatePassiveLoadBalancer(ctx, node.ContainerID, postRemovalNodes, clusterInfo.UsingDinoCerts, clusterInfo.IsColumnar())
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to update passive load balancer")
 				}
