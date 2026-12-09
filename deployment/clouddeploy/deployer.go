@@ -2630,7 +2630,7 @@ func (d *Deployer) SetNodeRecovery(ctx context.Context, clusterID string, nodeID
 	return errors.New("clouddeploy does not support failover recovery")
 }
 
-func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodesToEject []string) error {
+func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodesToEject []string, wait bool) error {
 	return errors.New("clouddeploy does not support rebalance cluster")
 }
 

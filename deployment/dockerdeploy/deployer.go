@@ -1066,7 +1066,7 @@ func (d *Deployer) UnpauseNode(ctx context.Context, clusterID string, nodeIDs []
 	return nil
 }
 
-func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodeIDsToEject []string) error {
+func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodeIDsToEject []string, wait bool) error {
 	controller, err := d.getController(ctx, clusterID)
 	if err != nil {
 		return errors.Wrap(err, "failed to get controller for cluster")
@@ -1081,7 +1081,21 @@ func (d *Deployer) RebalanceCluster(ctx context.Context, clusterID string, nodeI
 		OTPs = append(OTPs, otp)
 	}
 
-	return controller.Rebalance(ctx, OTPs)
+	err = controller.Rebalance(ctx, OTPs)
+	if err != nil {
+		return err
+	}
+
+	if wait {
+		d.logger.Info("waiting for rebalance completion")
+
+		err = controller.WaitForRebalanceCompletion(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (d *Deployer) FailOverNode(ctx context.Context, clusterID string, nodeID string, failOverType deployment.FailOverType, allowUnsafe bool) error {
@@ -1116,9 +1130,9 @@ func (d *Deployer) FailOverNode(ctx context.Context, clusterID string, nodeID st
 
 		d.logger.Info("waiting for rebalance completion started by graceful failover")
 
-		err = controller.WaitForNoRunningTasks(ctx)
+		err = controller.WaitForRebalanceCompletion(ctx)
 		if err != nil {
-			return errors.Wrap(err, "failed to wait for tasks to complete")
+			return errors.Wrap(err, "graceful failover failed")
 		}
 	}
 	return nil
