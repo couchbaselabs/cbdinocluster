@@ -234,6 +234,49 @@ func (m *NodeManager) WaitForNoRunningTasks(ctx context.Context) error {
 	return nil
 }
 
+// WaitForRebalanceCompletion waits for all running tasks (including the
+// rebalance) to finish, then returns an error if the rebalance failed.
+func (m *NodeManager) WaitForRebalanceCompletion(ctx context.Context) error {
+	err := m.WaitForNoRunningTasks(ctx)
+	if err != nil {
+		return errors.Wrap(err, "failed to wait for tasks to complete")
+	}
+
+	return m.checkRebalanceFailed(ctx)
+}
+
+// checkRebalanceFailed returns an error describing the failure if the most
+// recent rebalance on the cluster failed.
+func (m *NodeManager) checkRebalanceFailed(ctx context.Context) error {
+	c := m.Controller()
+
+	tasks, err := c.ListTasks(ctx)
+	if err != nil {
+		return errors.Wrap(err, "failed to fetch list of tasks")
+	}
+
+	for _, task := range tasks {
+		rebalanceTask, ok := task.(RebalanceTask)
+		if !ok || rebalanceTask.ErrorMessage == "" {
+			continue
+		}
+
+		reason := rebalanceTask.ErrorMessage
+		if rebalanceTask.LastReportURI != "" {
+			report, err := c.GetRebalanceReport(ctx, rebalanceTask.LastReportURI)
+			if err != nil {
+				m.Logger.Warn("failed to fetch rebalance report", zap.Error(err))
+			} else if report.CompletionMessage != "" {
+				reason = report.CompletionMessage
+			}
+		}
+
+		return fmt.Errorf("rebalance failed: %s", reason)
+	}
+
+	return nil
+}
+
 func (m *NodeManager) WaitForTaskRunning(ctx context.Context, taskType string) error {
 	c := m.Controller()
 
@@ -448,9 +491,14 @@ func (m *NodeManager) RebalanceWithRetry(
 	}
 
 	m.Logger.Info("waiting for rebalance completion")
-	err = ctrlNodeMgr.WaitForNoRunningTasks(ctx)
+	waitCtx, waitCancel := context.WithDeadline(ctx, lastAllowedRetryTime)
+	err = ctrlNodeMgr.WaitForRebalanceCompletion(waitCtx)
+	waitCancel()
 	if err != nil {
-		return errors.Wrap(err, "failed to wait for tasks to complete")
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return errors.New("timed out waiting for rebalance to complete")
+		}
+		return err
 	}
 
 	m.Logger.Info("validating post-rebalance state")

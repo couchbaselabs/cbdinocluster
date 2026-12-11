@@ -625,6 +625,12 @@ type CollectLogsTask_PerNode struct {
 	Path   string
 }
 
+type RebalanceTask struct {
+	GenericTask
+	ErrorMessage  string
+	LastReportURI string
+}
+
 func (c *Controller) ListTasks(ctx context.Context) ([]Task, error) {
 	type genericTaskJson struct {
 		Status string `json:"status"`
@@ -641,6 +647,11 @@ func (c *Controller) ListTasks(ctx context.Context) ([]Task, error) {
 		Ts                       string `json:"ts"`
 		RecommendedRefreshPeriod int    `json:"recommendedRefreshPeriod"`
 		CancelURI                string `json:"cancelURI"`
+	}
+	type rebalanceTaskJson struct {
+		genericTaskJson
+		ErrorMessage  string `json:"errorMessage"`
+		LastReportURI string `json:"lastReportURI"`
 	}
 
 	var resp []json.RawMessage
@@ -677,6 +688,18 @@ func (c *Controller) ListTasks(ctx context.Context) ([]Task, error) {
 				GenericTask: GenericTask(task.genericTaskJson),
 				PerNode:     perNode,
 			}
+		} else if baseTask.Type == "rebalance" {
+			var task rebalanceTaskJson
+			err := json.Unmarshal(taskJson, &task)
+			if err != nil {
+				return nil, errors.Wrap(err, "failed to unmarshal rebalance task")
+			}
+
+			outTask = RebalanceTask{
+				GenericTask:   GenericTask(task.genericTaskJson),
+				ErrorMessage:  task.ErrorMessage,
+				LastReportURI: task.LastReportURI,
+			}
 		} else {
 			outTask = GenericTask(baseTask)
 		}
@@ -685,6 +708,22 @@ func (c *Controller) ListTasks(ctx context.Context) ([]Task, error) {
 	}
 
 	return tasks, nil
+}
+
+type RebalanceReport struct {
+	CompletionMessage string `json:"completionMessage"`
+}
+
+// GetRebalanceReport fetches a rebalance report using the lastReportURI of a
+// rebalance task, e.g. /logs/rebalanceReport?reportID=...
+func (c *Controller) GetRebalanceReport(ctx context.Context, reportURI string) (*RebalanceReport, error) {
+	var resp RebalanceReport
+	err := c.doGet(ctx, reportURI, &resp)
+	if err != nil {
+		return nil, err
+	}
+
+	return &resp, nil
 }
 
 type ListUsersRequest struct {
