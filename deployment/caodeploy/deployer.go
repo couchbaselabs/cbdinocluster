@@ -369,7 +369,7 @@ func (d *Deployer) generateClusterSpec(
 	return annotations, clusterSpec, nil
 }
 
-func (d *Deployer) NewCluster(ctx context.Context, def *clusterdef.Cluster) (deployment.ClusterInfo, error) {
+func (d *Deployer) NewCluster(ctx context.Context, def *clusterdef.Cluster) (_ deployment.ClusterInfo, retErr error) {
 	isOpenShift, err := d.client.IsOpenShift(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to detect whether we are using openshift")
@@ -403,6 +403,30 @@ func (d *Deployer) NewCluster(ctx context.Context, def *clusterdef.Cluster) (dep
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create cluster namespace")
 	}
+
+	// If anything after this point fails, remove the namespace again.  Otherwise a failed
+	// allocate leaves a half-created cluster behind that the caller never learns the id of,
+	// and it holds onto cluster resources until its expiry is reached.
+	defer func() {
+		if retErr == nil {
+			return
+		}
+
+		d.logger.Warn("cluster allocation failed, removing its namespace",
+			zap.String("namespace", namespace),
+			zap.Error(retErr))
+
+		// Use a fresh context, as ctx may be the reason allocation failed.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+		defer cancel()
+
+		err := d.client.DeleteNamespaces(cleanupCtx, []string{namespace})
+		if err != nil {
+			d.logger.Warn("failed to remove namespace of failed cluster allocation",
+				zap.String("namespace", namespace),
+				zap.Error(err))
+		}
+	}()
 
 	err = d.client.InstallGhcrSecret(ctx, namespace)
 	if err != nil {
