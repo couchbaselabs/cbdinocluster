@@ -502,6 +502,11 @@ func (d *Deployer) ModifyCluster(ctx context.Context, clusterID string, def *clu
 		return errors.Wrap(err, "failed to update cluster spec")
 	}
 
+	err = d.waitServerBalanced(ctx, clusterID, expectedClusterSize(def))
+	if err != nil {
+		return errors.Wrap(err, "failed to wait for cluster to be balanced")
+	}
+
 	return nil
 }
 
