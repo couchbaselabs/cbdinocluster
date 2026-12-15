@@ -349,9 +349,15 @@ func (d *Deployer) newCluster(ctx context.Context, def *clusterdef.Cluster) (*cl
 	if err != nil {
 		return nil, errors.New("failed to find new cluster after deployment")
 	}
-	if len(thisCluster.Nodes) != len(nodes) {
+	clusterNodes := 0
+	for _, node := range thisCluster.Nodes {
+		if node.IsClusterNode() {
+			clusterNodes++
+		}
+	}
+	if clusterNodes != len(nodes) {
 		return nil, fmt.Errorf("expected %d nodes in new cluster after deployment, found %d",
-			len(nodes), len(thisCluster.Nodes))
+			len(nodes), clusterNodes)
 	}
 
 	if clusterCa != nil {
