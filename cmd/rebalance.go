@@ -14,6 +14,8 @@ var rebalanceCmd = &cobra.Command{
 		logger := helper.GetLogger()
 		ctx := helper.GetContext()
 
+		wait, _ := cmd.Flags().GetBool("wait")
+
 		_, deployer, cluster := helper.IdentifyCluster(ctx, args[0])
 		nodesToEject := args[1:]
 		var nodeIds []string
@@ -22,7 +24,7 @@ var rebalanceCmd = &cobra.Command{
 			nodeIds = append(nodeIds, node.GetID())
 		}
 
-		err := deployer.RebalanceCluster(ctx, cluster.GetID(), nodeIds)
+		err := deployer.RebalanceCluster(ctx, cluster.GetID(), nodeIds, wait)
 		if err != nil {
 			logger.Fatal("failed to rebalance cluster", zap.Error(err))
 		}
@@ -31,4 +33,6 @@ var rebalanceCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(rebalanceCmd)
+
+	rebalanceCmd.Flags().Bool("wait", false, "Wait for the rebalance to complete, failing if the rebalance fails")
 }

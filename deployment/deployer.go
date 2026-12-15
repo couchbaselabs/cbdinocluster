@@ -143,7 +143,7 @@ type Deployer interface {
 	RemoveNode(ctx context.Context, clusterID string, nodeID string) error
 	FailOverNode(ctx context.Context, clusterID string, nodeID string, failOverType FailOverType, allowUnsafe bool) error
 	SetNodeRecovery(ctx context.Context, clusterID string, nodeID string, recoveryType RecoveryType) error
-	RebalanceCluster(ctx context.Context, clusterID string, nodesToEject []string) error
+	RebalanceCluster(ctx context.Context, clusterID string, nodesToEject []string, wait bool) error
 	RemoveCluster(ctx context.Context, clusterID string) error
 	RemoveAll(ctx context.Context) error
 	Cleanup(ctx context.Context) error
