@@ -27,8 +27,9 @@ func (e *non200StatusCodeError) Error() string {
 }
 
 type Controller struct {
-	Logger   *zap.Logger
-	Endpoint string
+	Logger     *zap.Logger
+	Endpoint   string
+	retryDelay time.Duration
 }
 
 func (c *Controller) doReq(ctx context.Context, req *http.Request, out interface{}) error {
@@ -73,7 +74,48 @@ func (c *Controller) doReq(ctx context.Context, req *http.Request, out interface
 	return nil
 }
 
+func defaultShouldRetry(err error) bool {
+	var non200Err *non200StatusCodeError
+	if errors.As(err, &non200Err) {
+		if non200Err.StatusCode >= 400 && non200Err.StatusCode < 500 {
+			return false
+		}
+	}
+	return true
+}
+
+// ns_server's addNode handler maps all ns_cluster errors except
+// cannot_acquire_lock (503) and unknown_group (404) to HTTP 400, including
+// upstream 5xx and transport failures from /engageCluster2 and /completeJoin.
+func shouldRetryAddNode(err error) bool {
+	var non200Err *non200StatusCodeError
+	if errors.As(err, &non200Err) {
+		if non200Err.StatusCode == http.StatusBadRequest {
+			return true
+		}
+		if non200Err.StatusCode >= 400 && non200Err.StatusCode < 500 {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *Controller) doRetriableReq(ctx context.Context, makeReq func() (*http.Request, error), maxRetries int, out interface{}) error {
+	return c.doRetriableReqWithPolicy(ctx, makeReq, maxRetries, defaultShouldRetry, out)
+}
+
+func (c *Controller) doRetriableReqWithPolicy(
+	ctx context.Context,
+	makeReq func() (*http.Request, error),
+	maxRetries int,
+	shouldRetry func(error) bool,
+	out interface{},
+) error {
+	delay := c.retryDelay
+	if delay <= 0 {
+		delay = 1 * time.Second
+	}
+
 	retryNum := 0
 	for {
 		req, err := makeReq()
@@ -83,12 +125,12 @@ func (c *Controller) doRetriableReq(ctx context.Context, makeReq func() (*http.R
 
 		err = c.doReq(ctx, req, out)
 		if err != nil {
-			var non200Err *non200StatusCodeError
-			if errors.As(err, &non200Err) {
-				if non200Err.StatusCode >= 400 && non200Err.StatusCode < 500 {
-					// if we get a 4xx client error, we don't retry
-					return errors.Wrap(err, "failed to execute request")
-				}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+
+			if !shouldRetry(err) {
+				return errors.Wrap(err, "failed to execute request")
 			}
 
 			if maxRetries == 0 {
@@ -96,7 +138,6 @@ func (c *Controller) doRetriableReq(ctx context.Context, makeReq func() (*http.R
 			}
 
 			if retryNum >= maxRetries {
-				// after 10 retries we just return the error
 				return errors.Wrap(err, fmt.Sprintf("failed after %d retries", maxRetries))
 			}
 
@@ -107,7 +148,7 @@ func (c *Controller) doRetriableReq(ctx context.Context, makeReq func() (*http.R
 			retryNum++
 
 			select {
-			case <-time.After(1 * time.Second):
+			case <-time.After(delay):
 				// continue
 			case <-ctx.Done():
 				return ctx.Err()
@@ -488,7 +529,18 @@ func (c *Controller) AddNode(ctx context.Context, opts *AddNodeOptions) error {
 	if err != nil {
 		return err
 	}
-	return c.doFormPost(ctx, path, form, true, nil)
+
+	encodedData := form.Encode()
+	return c.doRetriableReqWithPolicy(ctx, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint+path, strings.NewReader(encodedData))
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Add("Content-Type", "application/x-www-form-urlencoded")
+
+		return req, nil
+	}, 10, shouldRetryAddNode, nil)
 }
 
 type LocalInfo struct {
